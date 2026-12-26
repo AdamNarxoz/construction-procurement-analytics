@@ -1,0 +1,6 @@
+{
+  "name": "Procurement",
+  "dataColors": ["#2A78D6", "#EB6834", "#00B894", "#F2A600", "#6A4CE2", "#8A94A3"],
+  "good": "#008A17", "neutral": "#8A94A3", "bad": "#C62F2F",
+  "background": "#FFFFFF", "foreground": "#1F2933", "tableAccent": "#2A78D6"
+}

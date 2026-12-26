@@ -1,0 +1,52 @@
+// Меры для Power BI. Как добавить все сразу:
+//   Power BI Desktop -> представление запросов DAX -> вставить файл -> Выполнить ->
+//   над DEFINE нажать «Обновить модель с изменениями» (Update model with changes).
+// Таблицы заранее переименуйте: fact_purchases, fact_budget, dim_date, dim_object, dim_supplier, dim_material.
+// EVALUATE в конце выводит контрольные цифры, они должны совпасть с запросом 8 из sql/04_analysis.sql.
+
+DEFINE
+    MEASURE 'fact_purchases'[Факт млн] = DIVIDE ( SUM ( 'fact_purchases'[amount] ), 1000000 )
+    MEASURE 'fact_purchases'[План млн] = DIVIDE ( SUM ( 'fact_budget'[amount_plan] ), 1000000 )
+    MEASURE 'fact_purchases'[Отклонение млн] = [Факт млн] - [План млн]
+    MEASURE 'fact_purchases'[Отклонение %] = DIVIDE ( [Отклонение млн], [План млн] )
+
+    // Фактический объём, посчитанный по ценам сметы
+    MEASURE 'fact_purchases'[Факт по ценам сметы млн] = DIVIDE ( SUM ( 'fact_purchases'[amount_at_plan_price] ), 1000000 )
+    // Купили дороже или дешевле, чем в смете
+    MEASURE 'fact_purchases'[Эффект цены млн] = [Факт млн] - [Факт по ценам сметы млн]
+    // Купили больше или меньше, чем в смете
+    MEASURE 'fact_purchases'[Эффект объёма млн] = [Факт по ценам сметы млн] - [План млн]
+
+    MEASURE 'fact_purchases'[Факт накопительно млн] =
+        CALCULATE ( [Факт млн], FILTER ( ALLSELECTED ( 'dim_date' ), 'dim_date'[date] <= MAX ( 'dim_date'[date] ) ) )
+    MEASURE 'fact_purchases'[План накопительно млн] =
+        CALCULATE ( [План млн], FILTER ( ALLSELECTED ( 'dim_date' ), 'dim_date'[date] <= MAX ( 'dim_date'[date] ) ) )
+
+    MEASURE 'fact_purchases'[Заказов] = COUNTROWS ( 'fact_purchases' )
+    // NOT ISBLANK обязателен: в DAX пустое значение <= 0 даёт TRUE, и непоставленные заказы попали бы в «в срок»
+    MEASURE 'fact_purchases'[В срок %] =
+        DIVIDE (
+            CALCULATE ( COUNTROWS ( 'fact_purchases' ), 'fact_purchases'[delay_days] <= 0, NOT ISBLANK ( 'fact_purchases'[delay_days] ) ),
+            COUNT ( 'fact_purchases'[delay_days] )
+        )
+    MEASURE 'fact_purchases'[Средняя задержка дней] =
+        CALCULATE ( AVERAGE ( 'fact_purchases'[delay_days] ), 'fact_purchases'[delay_days] > 0 )
+
+    MEASURE 'fact_purchases'[Цена к медиане %] =
+        DIVIDE ( SUM ( 'fact_purchases'[amount] ), SUM ( 'fact_purchases'[amount_at_median] ) ) - 1
+    MEASURE 'fact_purchases'[Переплата млн] = DIVIDE ( SUM ( 'fact_purchases'[overpay] ), 1000000 )
+    MEASURE 'fact_purchases'[Доля срочных %] =
+        DIVIDE ( CALCULATE ( [Факт млн], 'fact_purchases'[is_urgent] = TRUE () ), [Факт млн] )
+
+    // Только для карточек: выдают текст, чтобы Power BI не сокращал 7402 до «7,40 тыс.»
+    MEASURE 'fact_purchases'[Всего заказов] = FORMAT ( [Заказов], "0" )
+    MEASURE 'fact_purchases'[План, млн тг] = FORMAT ( [План млн], "0" )
+    MEASURE 'fact_purchases'[Факт, млн тг] = FORMAT ( [Факт млн], "0" )
+
+EVALUATE
+ROW (
+    "План", [План млн], "Факт", [Факт млн], "Отклонение", [Отклонение млн], "Отклонение %", [Отклонение %],
+    "Эффект цены", [Эффект цены млн], "Эффект объёма", [Эффект объёма млн],
+    "В срок %", [В срок %], "Задержка", [Средняя задержка дней],
+    "Переплата", [Переплата млн], "Срочные %", [Доля срочных %], "Заказов", [Заказов]
+)
